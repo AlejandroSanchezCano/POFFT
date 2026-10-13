@@ -100,16 +100,6 @@ train_dataset, val_dataset, test_dataset = splitter.simple(
     test_size=config.TEST_FRACTION
 )
 
-# ESM2
-esm2 = ESM2(config.ESM2_MODEL)
-
-# Dynamic padding
-collator = DataCollatorWithPadding(
-    tokenizer=esm2.tokenizer,
-    padding=True,
-    return_tensors='pt'
-)
-
 ###############################################################################
 #######                       BUILD DATALOADERS                         #######
 ###############################################################################
