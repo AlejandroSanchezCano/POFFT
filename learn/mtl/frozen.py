@@ -356,11 +356,6 @@ for epoch_idx in tqdm(range(config.EPOCHS), desc='Epochs', unit='epoch'):
         epoch_dir / 'test.pt'
     )
 
-    # Early stopping
-    if early_stop(loss=val_result.loss):
-        logger.info('Early stopping triggered.')
-        break
-
 # Best epoch
 logger.info(
     f"Epoch {tracker.best_epoch + 1} had the best " 
