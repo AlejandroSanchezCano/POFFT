@@ -3,7 +3,6 @@
 Title:      Utils
 Outline:    Utility functions for the models:
             - encode: Encodes input sequences using a given encoder.
-            - mean_pool: Applies mean pooling to the encoded representations.
 Author:     Alejandro Sánchez Cano
 Date:       07/10/2026
 ===============================================================================
@@ -11,39 +10,11 @@ Date:       07/10/2026
 
 # Built-in modules
 import contextlib
-from typing import Any
 
 # Third-party modules
 import torch
 from torch import nn
 from torchtyping import TensorType
-
-def mean_pool(
-    encoded: TensorType["batch", "seq_len", "hidden_size"],
-    attention_mask: TensorType["batch", "seq_len"]
-) -> TensorType["batch", "hidden_size"]:
-    '''
-    Apply mean pooling to the encoded representations with attention mask and
-    disregarding the special tokens.
-
-    Parameters
-    ----------
-    encoded : TensorType["batch", "seq_len", "hidden_size"]
-        Encoded representations of the input sequences.
-
-    attention_mask : TensorType["batch", "seq_len"]
-        Attention mask for the sequences.
-
-    Returns
-    -------
-    TensorType["batch", "hidden_size"]
-        Pooled representations of the input sequences.
-    '''
-    encoded = encoded[:, 1:-1, :] # (batch, seq_len, hidden_size)
-    mask = attention_mask[:, 1:-1].unsqueeze(-1) # (batch, seq_len, 1)
-    pooled = (encoded * mask).sum(dim=1) / mask.sum(dim=1) # (batch, hidden_size)
-
-    return pooled
 
 def encode(
     encoder: nn.Module,

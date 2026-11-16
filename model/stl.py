@@ -21,12 +21,14 @@ from torchtyping import TensorType
 
 # Custom modules
 from model import utils
+from model.pooling import *
 
 class SingleTask(nn.Module):
 
     def __init__(
         self, 
         encoder: nn.Module,
+        pooling: nn.Module,
         head: nn.Module,
         tune: Literal['frozen', 'lora', 'full'] = 'frozen',
         peft_config: 'peft.LoraConfig' = None
@@ -36,6 +38,7 @@ class SingleTask(nn.Module):
 
         # Instance variables
         self.encoder = encoder
+        self.pooling = pooling
         self.head = head
 
         # Freeze the encoder parameters
@@ -79,8 +82,13 @@ class SingleTask(nn.Module):
         encoded2 = utils.encode(encoder=self.encoder, inputs=(ids2, mask2)) # (batch, seq_len + 2, hidden_size)
 
         # Pool representations
-        pooled1 = utils.mean_pool(encoded1, mask1) # (batch, hidden_size)
-        pooled2 = utils.mean_pool(encoded2, mask2) # (batch, hidden_size)
+        if isinstance(self.pooling, MeanPooling):
+            pooled1 = self.pooling(encoded1, mask1) # (batch, hidden_size)
+            pooled2 = self.pooling(encoded2, mask2) # (batch, hidden_size)
+            attention1, attention2 = None, None
+        elif isinstance(self.pooling, AttentionPooling):
+            pooled1, attention1 = self.pooling(encoded1, mask1) # (batch, hidden_size)
+            pooled2, attention2 = self.pooling(encoded2, mask2) # (batch, hidden_size)
 
         # Concatenate the pooled embeddings
         pooled = torch.cat([pooled1, pooled2], dim=-1) # (batch, hidden_size*2)
@@ -96,6 +104,7 @@ if __name__ == "__main__":
     from tool.esm2 import ESM2
     from peft import LoraConfig
     from core.inspector import ModelInspector
+    from pooling import MeanPooling, AttentionPooling
     from model.classification_head import ClassificationHead
 
     # Test different tuning strategies
@@ -112,9 +121,21 @@ if __name__ == "__main__":
         # Initialize the model
         model = SingleTask(
             encoder=esm2.model,
+            pooling=AttentionPooling(esm2.hidden_size),
             head=classification_head,
             tune=tune,
             peft_config=LoraConfig(**config.LORA_CONFIG) if tune == 'lora' else None
+        )
+
+        # Hook
+        from core.hook import Hook
+        hook = Hook(
+            module=model.pooling,
+            hook_type='forward',
+            auto_register=True,
+            capture=True,
+            detach=True,
+            cpu=True,
         )
 
         # Inspect the model
@@ -128,3 +149,13 @@ if __name__ == "__main__":
             (torch.randint(0, 20, (2, 15)), torch.ones((2, 15)))  # (input_ids2, attention_mask2)
         )
         logits = model(x)
+        print(f'Logits shape: {logits.shape}')
+
+
+        # Extract hooked representations
+        print(hook.history)
+        print(f'Hooked representations: {len(hook.history)}')
+        print(f'Hooked pooled shape: {hook.history[0]["output"][0].shape}')
+        print(f'Hooked attention shape: {hook.history[0]["output"][1].shape}')
+
+        break

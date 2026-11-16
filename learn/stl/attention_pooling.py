@@ -6,8 +6,10 @@ Outline:    Trains a deep learning model with the following characteristics:
             - Dataset: protein pairs from all four families
             - Model: ESM2 frozen encoder + classification head
             - Loss: binary focal loss
+            The purpose is to test what happens when substituting mean pooling
+            with attention pooling.
 Author:     Alejandro Sánchez Cano
-Date:       08/10/2026
+Date:       16/11/2026
 Time:       
 ===============================================================================
 """
@@ -36,6 +38,7 @@ from model.stl import SingleTask
 from core.loss import BinaryFocalLoss
 from core.early_stop import EarlyStop
 from core.inspector import ModelInspector
+from model.pooling import AttentionPooling
 from core.sampler import LengthBatchSampler
 from core.dataset import ProteinPairDataset
 from entity.collection import ProteinPairCollection
@@ -52,7 +55,7 @@ logger.info(f'Running replicate: {REPLICATE}')
 # Variables
 FRAMEWORK = 'stl'
 TUNE = 'frozen'
-TASK_NAME = 'combined'
+NAME = 'attention_pooling'
 
 ###############################################################################
 #######                           LOAD DATA                             #######
@@ -166,6 +169,7 @@ head = ClassificationHead(
 # Model
 model = SingleTask(
     encoder=esm2.model, 
+    pooling=AttentionPooling(esm2.hidden_size),
     head=head,
     tune=TUNE,
 )
@@ -202,6 +206,16 @@ epoch = EpochSTL(
     optimizer=optimizer,
 )
 
+# Hook
+hook = Hook(
+    module=model.pooling,
+    hook_type='forward',
+    auto_register=False,
+    capture=True,
+    detach=True,
+    cpu=True,
+)
+
 # Tracker
 tracker = Tracker()
 
@@ -212,7 +226,7 @@ tracker = Tracker()
 # Construct output directory
 main_dir = paths.MODELS
 replicate = str(REPLICATE)
-out_dir = main_dir / FRAMEWORK / TASK_NAME / TUNE / replicate
+out_dir = main_dir / FRAMEWORK / NAME / TUNE / replicate
 # example: path.MODELS/mtl/combined/frozen/0
 out_dir.mkdir(parents=True, exist_ok=True)
 logger.info(f'Output directory: {out_dir}')
@@ -285,10 +299,27 @@ torch.save(
 # Evaluate on test set with best model
 model.load_state_dict(tracker.best_model)
 epoch.model = model
-test = epoch.evaluate(test_loader)
+with hook:
+    test = epoch.evaluate(test_loader)
 
 # Save test results
 torch.save(
     test,
     out_dir / 'test.pt'
+)
+
+# Extract hooked data
+attention_scores = torch.cat([
+    history['output'][1] # AttentionPooling returns (pooled, attention)
+    for history in hook.history
+])
+hooked = {
+    'identifiers': test.identifiers,
+    'attention_scores': attention_scores,
+}
+
+# Save hooked data
+torch.save(
+    hooked,
+    epoch_dir / 'hooked.pt'
 )
