@@ -22,7 +22,8 @@ INTACT = DATA / 'intact'
 HMMER = DATA / 'hmmer'
 CLUSTER = DATA / 'cluster'
 COLLECTIONS = DATA / 'collections'
-MODELS = DATA / 'models'
+MODEL = DATA / 'model'
 
 # Miscellaneous directories
 REPORTS = PROJECT / 'reports'
+PLOTS = PROJECT / 'visualization'
